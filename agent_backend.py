@@ -12,12 +12,11 @@ MAX_TURNS = 5   # 最大反思轮数
 MAX_HISTORY = 6 # 对话记忆保留轮数
 
 class SchoolAgent:
-    def __init__(self):
+    def __init__(self, client):
         self._init_milvus()
-        self.client = OpenAI(api_key=API_KEY, base_url=BASE_URL)
+        self.client = client # 使用传入的统一客户端
         self.history = [] 
-        # 用于 Streamlit 显示中间状态
-        self.logs = [] 
+        self.logs = []
 
     def _init_milvus(self):
         try:

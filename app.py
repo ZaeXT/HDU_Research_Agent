@@ -255,7 +255,7 @@ elif app_mode == "📄 论文诊断":
         uploaded_file = st.file_uploader("上传论文 (PDF/Word)", type=['pdf', 'docx'])
         target_style = st.selectbox("目标排版风格", ["IEEE Standard", "APA 7th", "ACM", "Nature/Science", "General Academic"])
         
-        mode_switch = st.radio("分析模式", ["👁️ 视觉渲染 (Gemini)", "📝 纯文本解析 (GPT-4o)"], 
+        mode_switch = st.radio("分析模式", ["👁️ 视觉渲染 (Gemini)", "📝 纯文本解析 (GPT)"], 
                                captions=["无乱码，看排版 (推荐)", "速度快，看内容"])
         
         analyze_btn = st.button("开始全面诊断", type="primary", use_container_width=True)
@@ -273,7 +273,7 @@ elif app_mode == "📄 论文诊断":
                         st.error(err)
                         st.stop()
                     
-                    st.info(f"成功渲染 {len(images)} 页。正在上传至 Gemini 视觉大脑...")
+                    st.info(f"成功渲染 {len(images)} 页。上传至 Gemini 进行视觉分析...")
                     
                     # 展示第一页缩略图给用户看
                     if images:
