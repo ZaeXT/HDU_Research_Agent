@@ -4,12 +4,11 @@ import time
 import datetime
 from pymilvus import connections, Collection
 from openai import OpenAI
+from config import *
 
 # ================= 配置区 =================
-API_KEY = "sk-rPlT4r7wBVAXEphTawvcmHwfuztJhMNSE05LsL80ehivt7la" # 你的 Key
-BASE_URL = "https://api.gptgod.online/v1"
 COLLECTION_NAME = "school_knowledge_lite"
-MAX_TURNS = 3   # 最大反思轮数
+MAX_TURNS = 5   # 最大反思轮数
 MAX_HISTORY = 6 # 对话记忆保留轮数
 
 class SchoolAgent:
@@ -56,18 +55,31 @@ class SchoolAgent:
                     return content
         except: return None
 
-    def search_milvus(self, query, top_k=3):
-        try:
-            resp = self.client.embeddings.create(input=query, model="text-embedding-3-small")
-            vec = resp.data[0].embedding
-            results = self.collection.search(
-                data=[vec], anns_field="embedding", param={"metric_type": "COSINE", "params": {"ef": 64}}, 
-                limit=top_k, output_fields=["title", "source_path", "url", "metadata_json"]
-            )
-            return results[0]
-        except Exception as e:
-            self.log(f"搜索报错: {e}")
-            return []
+    def search_milvus(self, query, top_k=3, domain_filter=None):
+            try:
+                resp = self.client.embeddings.create(input=query, model="text-embedding-3-small")
+                vec = resp.data[0].embedding
+                
+                # --- 构造混合检索表达式 ---
+                # 默认只看没过期的 (is_expired == false)
+                # expr = "is_expired == false"
+                
+                # 如果需要，可以加上领域过滤
+                # expr += ' and domain == "教务"' 
+                
+                results = self.collection.search(
+                    data=[vec], 
+                    anns_field="embedding", 
+                    # 传入 expr 进行标量过滤
+                    param={"metric_type": "COSINE", "params": {"ef": 64}}, 
+                    limit=top_k, 
+                    # 输出我们新定义的字段，方便前端展示
+                    output_fields=["title", "source_path", "url", "domain", "topic", "is_expired"]
+                )
+                return results[0]
+            except Exception as e:
+                self.log(f"搜索报错: {e}")
+                return []
 
     # ================= 🧠 核心 1: 记忆重写 =================
     
@@ -104,16 +116,30 @@ class SchoolAgent:
 
     def reflection_brain(self, query, current_docs):
         """判断当前收集的资料是否足够"""
-        # 生成摘要给 AI 看
+        
+        # --- 修改点：摘要中加入元数据标签 ---
         summary_text = ""
         for i, doc in enumerate(current_docs.values()):
-            summary_text += f"[{i+1}] 标题：{doc['title']}\n摘要：{doc['summary']}...\n\n"
+            # 提取标签
+            expired_str = "已过期" if doc.get('is_expired', False) else "有效"
+            domain = doc.get('domain', '未知')
+            
+            # 这里的 doc['summary'] 是在 run_search_loop 里读取的前800字
+            summary_text += (
+                f"[{i+1}] 标题：{doc['title']}\n"
+                f"    标签：[{domain} | {expired_str}]\n"
+                f"    摘要：{doc['summary']}...\n\n"
+            )
             
         system_prompt = """
         你是一个检索策略专家。
         任务：判断【已知资料】是否足以回答【问题】。
-        输出JSON：{"sufficient": true/false, "new_query": "如果不足，提供新的搜索词"}
-        注意：只要标题和摘要看起来高度相关，就认为足够(sufficient=true)，不要过度搜索。
+        
+        判断标准：
+        1. 内容相关性：摘要必须包含问题的答案核心。
+        2. 时效性：如果用户问最新政策，但资料显示"已过期"，请视为不足(sufficient=false)，并在 new_query 中尝试加上"最新"或年份。
+        
+        输出JSON：{"sufficient": true/false, "new_query": "..."}
         """
         
         try:
