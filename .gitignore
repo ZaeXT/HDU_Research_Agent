@@ -2,3 +2,5 @@ hdu_kb/
 .DS_Store
 downloads/
 __pycache__/
+kb_index/kb.faiss
+.venv/

@@ -1,3 +1,4 @@
+import base64
 import streamlit as st
 import time
 import json
@@ -5,6 +6,7 @@ from openai import OpenAI
 from agent_backend import SchoolAgent 
 from general_agent import GeneralAgent 
 from research_backend import MultiSourceResearchAgent
+from paper_review_backend import PaperReviewAgent
 from config import *
 
 # ================= 页面配置 =================
@@ -35,6 +37,10 @@ if "research_agent" not in st.session_state:
         tavily_key=TAVILY_API_KEY
     )
 
+if "paper_agent" not in st.session_state:
+    st.session_state.paper_agent = PaperReviewAgent(
+        openai_client=st.session_state.general_agent.client
+    )
 # ================= 辅助函数 =================
 def smart_router(user_query, history_messages):
     # ... (你的 smart_router 代码保持不变) ...
@@ -77,15 +83,15 @@ def route_intent(query):
 
 # ================= 侧边栏与模式选择 =================
 with st.sidebar:
-    st.title("🧠 监控台")
+    st.title("🗂️ 工作台")
     
     # --- [新增] 模式切换 ---
     st.markdown("### 🛠️ 功能模式")
     app_mode = st.radio(
         "选择工作流",
-        ["💬 智能问答 (自动路由)", "🌍 深度科研 (文献综述)"],
+        ["💬 智能问答 (自动路由)", "🌍 深度科研 (文献综述)", "📄 论文诊断"],
         index=0,
-        captions=["校内+通用AI (快)", "联网搜索+深度报告 (慢)"]
+        captions=["校内+通用AI (快)", "联网搜索+深度报告 (慢)", "论文格式与逻辑诊断"]
     )
     
     st.markdown("---")
@@ -95,6 +101,7 @@ with st.sidebar:
     if st.button("🗑️ 清空记忆"):
         st.session_state.messages = []
         st.rerun()
+        
 
 # ================= 逻辑分支 =================
 
@@ -154,7 +161,7 @@ if app_mode == "🌍 深度科研 (文献综述)":
                 st.error(f"详细错误: {str(e)}")
 
 # ----------------- 分支 B: 智能问答模式 (原逻辑) -----------------
-else:
+elif app_mode == "💬 智能问答 (自动路由)":
     # 显示历史消息
     for msg in st.session_state.messages:
         with st.chat_message(msg["role"]):
@@ -237,3 +244,87 @@ else:
 
         # 记录助手回答
         st.session_state.messages.append({"role": "assistant", "content": full_response})
+# ----------------- 分支 C: 论文诊断模式 -----------------
+elif app_mode == "📄 论文诊断":
+    st.header("📄 AI 论文审稿与排版顾问")
+    st.caption("上传 Draft，AI 将模拟审稿人视角，提供排版、逻辑、语言的全面诊断报告。")
+
+    col1, col2 = st.columns([1, 2])
+    
+    with col1:
+        uploaded_file = st.file_uploader("上传论文 (PDF/Word)", type=['pdf', 'docx'])
+        target_style = st.selectbox("目标排版风格", ["IEEE Standard", "APA 7th", "ACM", "Nature/Science", "General Academic"])
+        
+        mode_switch = st.radio("分析模式", ["👁️ 视觉渲染 (Gemini)", "📝 纯文本解析 (GPT-4o)"], 
+                               captions=["无乱码，看排版 (推荐)", "速度快，看内容"])
+        
+        analyze_btn = st.button("开始全面诊断", type="primary", use_container_width=True)
+    
+    with col2:
+        if uploaded_file and analyze_btn:
+            # === 模式 A: 视觉渲染 (Vision) ===
+            if "视觉" in mode_switch:
+                with st.status("🖼️ 正在渲染 PDF 页面...", expanded=True) as status:
+                    # 1. PDF 转图片
+                    images, err = st.session_state.paper_agent.pdf_to_base64_images(uploaded_file)
+                    
+                    if err:
+                        status.update(label="❌ 渲染失败", state="error")
+                        st.error(err)
+                        st.stop()
+                    
+                    st.info(f"成功渲染 {len(images)} 页。正在上传至 Gemini 视觉大脑...")
+                    
+                    # 展示第一页缩略图给用户看
+                    if images:
+                        preview_img = base64.b64decode(images[0])
+                        st.image(preview_img, caption="论文第一页预览 (Vision Input)", width=300)
+
+
+                    # 2. 调用 Vision API
+                    # 临时切换模型为 Gemini (或你在 config 里定义的 Vision 模型)
+                    # 注意：GPTGod 等中转商通常会自动处理 OpenAI 格式的 image_url 到 Gemini 的映射
+                    stream = st.session_state.paper_agent.review_paper_vision(images, target_style)
+                    
+                    status.update(label="✅ 分析完成，正在生成报告...", state="complete")
+                    
+                    st.markdown("### 👁️ 视觉审稿报告")
+                    st.write_stream(stream)
+            
+            # === 模式 B: 纯文本 (Text) ===
+            else:
+                with st.status("🔍 正在解析并阅读论文...", expanded=True) as status:
+                    # 1. 解析文件
+                    text, err = st.session_state.paper_agent.parse_file(uploaded_file)
+                    if err:
+                        status.update(label="❌ 文件解析失败", state="error")
+                        st.error(err)
+                        st.stop()
+                    
+                    word_count = len(text.split())
+                    st.info(f"成功读取 {word_count} 词。正在进行深度分析...")
+                    
+                    # 2. 调用 AI
+                    stream = st.session_state.paper_agent.review_paper(text, target_style)
+                    
+                    status.update(label="✅ 诊断完成，正在生成报告...", state="complete")
+                    
+                    # 3. 输出报告
+                    st.markdown("### 📋 审稿诊断报告")
+                    st.write_stream(stream)
+
+    st.divider()
+    
+    # === 附加小功能：局部润色 ===
+    st.subheader("✍️ 局部段落润色工具")
+    col_input, col_output = st.columns(2)
+    with col_input:
+        raw_text = st.text_area("粘贴需要润色的段落/摘要...", height=200)
+        polish_mode = st.radio("润色目标", ["更学术(Academic)", "更地道(Native)", "降重(Paraphrase)"], horizontal=True)
+        do_polish = st.button("⚡ 立即润色")
+        
+    with col_output:
+        if raw_text and do_polish:
+            with st.spinner("Writing..."):
+                stream = st.session_state.paper_agent.polish_paragraph(raw_text, polish_mode)
+                st.write_stream(stream)
