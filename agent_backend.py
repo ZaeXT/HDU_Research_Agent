@@ -12,9 +12,9 @@ MAX_TURNS = 5   # 最大反思轮数
 MAX_HISTORY = 6 # 对话记忆保留轮数
 
 class SchoolAgent:
-    def __init__(self, client):
+    def __init__(self,API_KEY=API_KEY,BASE_URL=BASE_URL):
         self._init_milvus()
-        self.client = client # 使用传入的统一客户端
+        self.client = OpenAI(api_key=API_KEY,base_url=BASE_URL)
         self.history = [] 
         self.logs = []
 

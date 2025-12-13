@@ -1,8 +1,9 @@
 from openai import OpenAI
+from config import *
 
 class GeneralAgent:
-    def __init__(self, client): 
-        self.client = client
+    def __init__(self,API_KEY=API_KEY,BASE_URL=BASE_URL): 
+        self.client = OpenAI(api_key=API_KEY,base_url=BASE_URL)
 
     # 新增 model 参数
     def chat_stream(self, user_query, global_history, model_id): 
