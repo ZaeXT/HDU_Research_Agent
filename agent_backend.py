@@ -26,12 +26,13 @@ class SchoolAgent:
         except Exception as e:
             print(f"❌ Milvus Error: {e}")
 
-    def log(self, message):
+    def log(self, message, log_box=None):
         """记录中间状态供前端显示"""
         timestamp = time.strftime("%H:%M:%S")
         self.logs.append(f"[{timestamp}] {message}")
         print(f"[{timestamp}] {message}")
-
+        if log_box:
+            log_box.text("\n".join(self.logs))
     # ================= 文件与搜索工具 =================
 
     def read_local_file(self, rel_path, mode="full"):
@@ -107,7 +108,8 @@ class SchoolAgent:
             rewritten = resp.choices[0].message.content.strip()
             self.log(f"🔄 上下文重写: {user_query} -> {rewritten}")
             return rewritten
-        except:
+        except Exception as e:
+            print("Query Rewrite Error:", e)
             return user_query
 
 
@@ -131,8 +133,9 @@ class SchoolAgent:
             )
             
         system_prompt = """
-        你是一个检索策略专家。
+        你是一个杭州电子科技大学（杭电）校内文件检索策略专家。
         任务：判断【已知资料】是否足以回答【问题】。
+        要求：明确主体，如用户是研究生，则查询关键词中请不要包含"本科生" “博士”等无关内容。
         
         判断标准：
         1. 内容相关性：摘要必须包含问题的答案核心。
@@ -157,13 +160,13 @@ class SchoolAgent:
 
     # ================= 🔄 核心 3: 循环搜索主流程 =================
 
-    def run_search_loop(self, init_query):
+    def run_search_loop(self, init_query, log_box):
         # 使用字典去重：key=source_path
         all_retrieved_docs = {} 
         current_q = init_query
         
         for turn in range(1, MAX_TURNS + 1):
-            self.log(f"🔍 [Round {turn}] 搜索: {current_q}")
+            self.log(f"🔍 [Round {turn}] 搜索: {current_q}",log_box)
             
             # 1. 搜索
             hits = self.search_milvus(current_q, top_k=3)
@@ -186,18 +189,18 @@ class SchoolAgent:
                 }
                 new_count += 1
             
-            self.log(f"   + 本轮新增资料: {new_count} 篇")
+            self.log(f"   + 本轮新增资料: {new_count} 篇", log_box)
             
             # 3. 反思
             if turn < MAX_TURNS:
                 decision = self.reflection_brain(init_query, all_retrieved_docs)
                 if decision.get("sufficient"):
-                    self.log("✅ AI 判断资料已足够。")
+                    self.log("✅ AI 判断资料已足够。",log_box)
                     break
                 else:
                     new_q = decision.get("new_query")
                     if new_q and new_q != current_q:
-                        self.log(f"🤔 资料不足，追加搜索: {new_q}")
+                        self.log(f"🤔 资料不足，追加搜索: {new_q}",log_box)
                         current_q = new_q
                     else:
                         break

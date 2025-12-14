@@ -43,8 +43,6 @@ if "paper_agent" not in st.session_state:
     )
 # ================= 辅助函数 =================
 def smart_router(user_query, history_messages):
-    # ... (你的 smart_router 代码保持不变) ...
-    # 为了节省篇幅，这里略去，直接复用你上面的代码即可
     total_chars = sum([len(str(m)) for m in history_messages]) + len(user_query)
     if total_chars > LONG_CONTEXT_THRESHOLD:
         return MODEL_MAP["LONG_CONTEXT"], "🔥 长文本模式 (Gemini)"
@@ -73,9 +71,8 @@ def smart_router(user_query, history_messages):
     return selected_model, label_map.get(intent, "通用助手")
 
 def route_intent(query):
-    # ... (你的 route_intent 代码保持不变) ...
     client = OpenAI(api_key=API_KEY, base_url=BASE_URL)
-    prompt = f"判断用户意图：1.【HDU】校内通知/政策/教务。2.【GEN】代码/闲聊/通用知识。问题：'{query}'。只回HDU或GEN。"
+    prompt = f"判断用户意图：1.【HDU】校内通知/政策/教务/科研。2.【GEN】代码/闲聊/通用知识。如果是宽泛的大学科研问题，也应归类为HDU，问题：'{query}'。只回HDU或GEN。"
     try:
         resp = client.chat.completions.create(model=MODEL_MAP["ROUTER"], messages=[{"role":"user", "content":prompt}], temperature=0)
         return resp.choices[0].message.content.strip()
@@ -144,7 +141,7 @@ if app_mode == "🌍 深度科研 (文献综述)":
                 status_container.write("⚖️ 正在进行相关性打分与去噪...")
                 best_docs = st.session_state.research_agent.rerank_and_select_best(research_query, raw_docs, top_k=8)
                 
-                # 3. 展示结果列表 (放在 status 里面或者外面都可以)
+                # 3. 展示结果列表
                 status_container.write(f"🏆 **最终入选 Top-{len(best_docs)}：**")
                 for doc in best_docs:
                     status_container.markdown(f"- [{doc['source']}] [{doc['title']}]({doc['url']})")
@@ -152,7 +149,7 @@ if app_mode == "🌍 深度科研 (文献综述)":
                 status_container.update(label="🎉 准备就绪，正在撰写综述...", state="complete")
 
                 # 4. 生成报告
-                st.markdown("### 📝 深度综述报告")
+                st.markdown("### 📝 正在生成深度综述报告...")
                 stream = st.session_state.research_agent.generate_comprehensive_report(research_query, best_docs)
                 st.write_stream(stream)
                 
@@ -160,7 +157,7 @@ if app_mode == "🌍 深度科研 (文献综述)":
                 status_container.update(label="❌ 发生运行时错误", state="error")
                 st.error(f"详细错误: {str(e)}")
 
-# ----------------- 分支 B: 智能问答模式 (原逻辑) -----------------
+# ----------------- 分支 B: 智能问答模式 -----------------
 elif app_mode == "💬 智能问答 (自动路由)":
     # 显示历史消息
     for msg in st.session_state.messages:
@@ -186,13 +183,13 @@ elif app_mode == "💬 智能问答 (自动路由)":
             if intent == "HDU":
                 intent_box.markdown(f"<div class='status-badge badge-hdu'>🏫 路由目标：校内知识库</div>", unsafe_allow_html=True)
                 st.session_state.school_agent.logs = []
-                
-                rewritten_q = st.session_state.school_agent.rewrite_query(prompt, global_history)
-                log_box.text("\n".join(st.session_state.school_agent.logs))
-                
-                with st.spinner("正在检索校内通知..."):
-                    docs = st.session_state.school_agent.run_search_loop(rewritten_q)
+                with st.spinner("🤖 正在重写查询..."):
+                    rewritten_q = st.session_state.school_agent.rewrite_query(prompt, global_history)
                     log_box.text("\n".join(st.session_state.school_agent.logs))
+                
+                with st.spinner("正在检索校内知识库..."):
+                    docs = st.session_state.school_agent.run_search_loop(rewritten_q,log_box)
+                    # log_box.text("\n".join(st.session_state.school_agent.logs))
                 
                 if not docs:
                     full_response = "校内知识库中未找到相关信息。"
@@ -282,8 +279,7 @@ elif app_mode == "📄 论文诊断":
 
 
                     # 2. 调用 Vision API
-                    # 临时切换模型为 Gemini (或你在 config 里定义的 Vision 模型)
-                    # 注意：GPTGod 等中转商通常会自动处理 OpenAI 格式的 image_url 到 Gemini 的映射
+                    # 临时切换模型为 支持 Vision 的模型
                     stream = st.session_state.paper_agent.review_paper_vision(images, target_style)
                     
                     status.update(label="✅ 分析完成，正在生成报告...", state="complete")
