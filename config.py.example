@@ -1,0 +1,21 @@
+# config.py 或放在 app.py 顶部
+
+# 模型映射表
+MODEL_MAP = {
+    "CODE_GEN": "gpt-5.1",                      # 代码生成 -> GPT
+    "CODE_DEBUG": "gpt-5.1",                    # 代码调试 -> GPT
+    "CS_KNOWLEDGE": "claude-haiku-4-5-20251001", # 计科知识 -> Claude
+    "GENERAL": "gpt-5-mini",                  # 一般知识 -> GPT-Mini
+    "LONG_CONTEXT": "gemini-2.5-pro-preview-06-05",          # 长文本 -> Gemini
+    "ROUTER": "gpt-5-nano",                    # 路由裁判 -> 用最快最便宜的
+    "RESEARCH_ROUTER": "gpt-5-mini",          # 研究路由裁判 -> GPT-Mini
+    "RESEARCH_WRITER": "gpt-5.1",              # 研究写作 -> GPT
+    "PAPER_VISION_REVIEW": "gemini-3-pro-preview-thinking",   # 论文视觉审稿 -> Gemini
+    "PAPER_REVIEWER": "gpt-5.1"              # 论文审稿 -> GPT
+}
+
+# 阈值设置
+LONG_CONTEXT_THRESHOLD = 50000  # 约 5w 字符就切换到 Gemini
+TAVILY_API_KEY = "tvly-dev-xxx"  # TAVILY API Key
+API_KEY = "sk-xxx" # 你的 Key
+BASE_URL = "https://api.xxx.xxx/v1" # API Base URL
